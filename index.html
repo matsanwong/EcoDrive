@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EcoDrive 垃圾桶監察</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  body{margin:0;font-family:system-ui,"Microsoft JhengHei",sans-serif;display:flex;height:100vh}
+  #side{width:340px;padding:12px;overflow:auto;box-sizing:border-box;background:#f6f8f7}
+  #map{flex:1}
+  h1{font-size:18px;margin:0 0 4px}
+  .small{color:#666;font-size:12px}
+  .bin{background:#fff;border-radius:8px;padding:8px 10px;margin:8px 0;box-shadow:0 1px 3px #0002}
+  .bar{height:10px;background:#ddd;border-radius:5px;overflow:hidden;margin-top:4px}
+  .bar>div{height:100%}
+  .route{background:#fff3cd;border-radius:8px;padding:8px 10px;margin:8px 0}
+  @media(max-width:700px){body{flex-direction:column-reverse}#side{width:100%;height:45vh}}
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>EcoDrive 垃圾桶監察</h1>
+  <div class="small" id="status">載入中…</div>
+  <div class="route" id="route">推薦路線：計算中…</div>
+  <div id="list"></div>
+</div>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
+<script>
+// ====== 1. 只需要改這部分 ======
+const CONFIG = {
+  // 把 SHEET_ID 和分頁名稱換成你的。Sheet 要設為「知道連結的人可檢視」
+  // 若留空（""）就會用示範數據，方便先睇效果。
+  csvUrl: "https://docs.google.com/spreadsheets/d/1LHplR_Ys578MM2nwVUSubQ528rXczD76T1M_LTqWdfA/gviz/tq?tqx=out:csv&sheet=" + encodeURIComponent("工作表1"),
+  // Sheet 的欄位標題（第一行）要對應
+  colTime: "時間 (香港時間)",   // 時間
+  colBin:  "Field 1",       // 桶編號（暫定：Field 1 = 桶編號 1、2、3）
+  colFill: "Field 2",       // 滿度百分比 0-100（暫定：Field 2）
+  osrmBase: "https://router.project-osrm.org", // 道路路線服務（免費示範伺服器，只適合少量使用）
+  fullThreshold: 80,       // 達到這個百分比就視為「已滿」
+  refreshSeconds: 30,
+  depot: { name: "起點／垃圾車", lat: 22.3193, lng: 114.1694 },
+  // 各桶的位置（Sheet 沒有座標，所以在這裏設定）
+  bins: {
+    1: { name: "垃圾桶 1", lat: 22.3225, lng: 114.1720 },
+    2: { name: "垃圾桶 2", lat: 22.3170, lng: 114.1650 },
+    3: { name: "垃圾桶 3", lat: 22.3150, lng: 114.1740 }
+  }
+};
+// ===============================
+
+const map = L.map("map").setView([CONFIG.depot.lat, CONFIG.depot.lng], 15);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: "© OpenStreetMap contributors"
+}).addTo(map);
+L.marker([CONFIG.depot.lat, CONFIG.depot.lng]).addTo(map).bindPopup(CONFIG.depot.name);
+
+let layer = L.layerGroup().addTo(map);
+
+function colorOf(p){ return p >= CONFIG.fullThreshold ? "#d9534f" : p >= 50 ? "#f0ad4e" : "#5cb85c"; }
+
+function dist(a, b){            // 簡單直線距離（公里），細範圍內足夠準確
+  const R = 6371, rad = Math.PI/180;
+  const dLat = (b.lat-a.lat)*rad, dLng = (b.lng-a.lng)*rad;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+
+// 最近鄰居法：每次去最近的一個滿桶。桶少時已很接近最佳路線
+function planRoute(fullBins){
+  let cur = CONFIG.depot, left = [...fullBins], order = [], total = 0;
+  while(left.length){
+    left.sort((x,y)=>dist(cur,x)-dist(cur,y));
+    const next = left.shift();
+    total += dist(cur,next); order.push(next); cur = next;
+  }
+  total += dist(cur, CONFIG.depot);  // 回到起點
+  return { order, total };
+}
+
+// 示範數據（csvUrl 留空時使用）
+function demoRows(){
+  const now = new Date().toISOString();
+  return [
+    {[CONFIG.colTime]:now,[CONFIG.colBin]:"1",[CONFIG.colFill]:"92"},
+    {[CONFIG.colTime]:now,[CONFIG.colBin]:"2",[CONFIG.colFill]:"35"},
+    {[CONFIG.colTime]:now,[CONFIG.colBin]:"3",[CONFIG.colFill]:"85"}
+  ];
+}
+
+function latestPerBin(rows){
+  const latest = {};
+  for(const r of rows){
+    const id = (r[CONFIG.colBin]||"").toString().trim();
+    const fill = parseFloat(r[CONFIG.colFill]);
+    const raw = (r[CONFIG.colTime]||"").toString().trim();
+    const t = new Date(/^\d{4}-\d\d-\d\d \d/.test(raw) ? raw.replace(" ","T")+"+08:00" : raw);
+    if(!id || isNaN(fill)) continue;
+    if(!latest[id] || t > latest[id].time) latest[id] = { id, fill, time: t };
+  }
+  return latest;
+}
+
+function render(latest){
+  layer.clearLayers();
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  const full = [];
+  for(const id of Object.keys(CONFIG.bins)){
+    const cfg = CONFIG.bins[id], d = latest[id];
+    const fill = d ? d.fill : null;
+    const col = fill==null ? "#999" : colorOf(fill);
+    L.circleMarker([cfg.lat,cfg.lng],{radius:14,color:col,fillColor:col,fillOpacity:.8})
+      .addTo(layer)
+      .bindPopup(`<b>${cfg.name}</b><br>滿度：${fill==null?"沒有數據":fill+"%"}<br>更新：${d?d.time.toLocaleString("zh-HK"):"-"}`);
+    if(fill!=null && fill>=CONFIG.fullThreshold) full.push({id,...cfg,fill});
+    list.insertAdjacentHTML("beforeend",
+      `<div class="bin"><b>${cfg.name}</b>　${fill==null?"沒有數據":fill+"%"}
+       <div class="bar"><div style="width:${fill||0}%;background:${col}"></div></div>
+       <div class="small">${d?d.time.toLocaleString("zh-HK"):""}</div></div>`);
+  }
+  drawRoute(full);
+}
+
+let routeSeq = 0;
+async function drawRoute(full){
+  const r = document.getElementById("route");
+  const seq = ++routeSeq;
+  if(!full.length){ r.textContent = "暫時沒有已滿的垃圾桶，不用出車 ✅"; return; }
+  const pts = [CONFIG.depot, ...full];            // 第 0 個是起點
+  try{
+    // OSRM Trip：自動排出最短的行車次序，並回傳真實道路形狀
+    const coords = pts.map(p=>p.lng+","+p.lat).join(";");
+    const url = `${CONFIG.osrmBase}/trip/v1/driving/${coords}?roundtrip=true&source=first&geometries=geojson&overview=full`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if(data.code !== "Ok") throw new Error(data.code);
+    if(seq !== routeSeq) return;
+    const trip = data.trips[0];
+    // waypoints[i].waypoint_index = 第 i 個輸入點在路線中的次序
+    const order = data.waypoints
+      .map((w,i)=>({i, idx:w.waypoint_index}))
+      .filter(x=>x.i!==0).sort((a,b)=>a.idx-b.idx).map(x=>pts[x.i]);
+    L.geoJSON(trip.geometry,{style:{color:"#0275d8",weight:5}}).addTo(layer);
+    order.forEach((b,n)=>L.marker([b.lat,b.lng],{icon:L.divIcon({className:"",html:`<div style="background:#0275d8;color:#fff;border-radius:50%;width:22px;height:22px;text-align:center;line-height:22px;font-weight:bold">${n+1}</div>`,iconSize:[22,22]})}).addTo(layer));
+    r.innerHTML = `<b>推薦路線</b>（道路距離約 ${(trip.distance/1000).toFixed(2)} 公里，行車約 ${Math.round(trip.duration/60)} 分鐘）<br>起點 → ` +
+      order.map(b=>b.name).join(" → ") + " → 回程";
+  }catch(e){
+    // 道路服務失敗時，退回直線距離
+    const {order,total} = planRoute(full);
+    L.polyline([[CONFIG.depot.lat,CONFIG.depot.lng],...order.map(b=>[b.lat,b.lng]),[CONFIG.depot.lat,CONFIG.depot.lng]],{color:"#0275d8",weight:4,dashArray:"8 6"}).addTo(layer);
+    r.innerHTML = `<b>推薦路線</b>（道路服務暫時無法使用，改用直線距離約 ${total.toFixed(2)} 公里）<br>起點 → ` + order.map(b=>b.name).join(" → ") + " → 回程";
+  }
+}
+
+async function load(){
+  const status = document.getElementById("status");
+  try{
+    let rows;
+    if(!CONFIG.csvUrl){ rows = demoRows(); status.textContent = "示範模式（未設定 Sheet 網址）"; }
+    else{
+      const res = await fetch(CONFIG.csvUrl + "&_=" + Date.now());
+      const text = await res.text();
+      rows = Papa.parse(text,{header:true,skipEmptyLines:true}).data;
+      status.textContent = "最後更新：" + new Date().toLocaleTimeString("zh-HK");
+    }
+    render(latestPerBin(rows));
+  }catch(e){ status.textContent = "讀取失敗：" + e.message; }
+}
+load();
+setInterval(load, CONFIG.refreshSeconds*1000);
+</script>
+</body>
+</html>
