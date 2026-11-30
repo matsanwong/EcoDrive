@@ -1,0 +1,12 @@
+{
+  "name": "paper-math-grading",
+  "version": "1.0.0",
+  "private": true,
+  "description": "紙本數學功課輔助批改系統 — 完整版（Gemini OCR + Drive 進出夾 + 確定性判分）",
+  "scripts": {
+    "test": "node tests/run.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

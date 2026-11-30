@@ -1,0 +1,26 @@
+{
+  "scriptId": "（建立 Apps Script 專案後填入）",
+  "rootDir": ".",
+  "scriptExtensions": [".js", ".gs"],
+  "htmlExtensions": [".html"],
+  "jsonExtensions": [".json"],
+  "filePushOrder": [
+    "src/core/schema.js",
+    "src/core/normalize.js",
+    "src/core/compare.js",
+    "src/core/rerun.js",
+    "src/core/comments.js",
+    "src/core/stats.js",
+    "src/core/grade.js",
+    "src/core/importInterface.js",
+    "src/core/pipeline.js",
+    "src/adapters/geminiClient.js",
+    "src/adapters/sheetsAdapter.js",
+    "src/adapters/propertiesAdapter.js",
+    "src/adapters/ocrAdapter.js",
+    "src/adapters/driveAdapter.js",
+    "src/adapters/loggerAdapter.js",
+    "src/appscript/Code.js",
+    "src/appscript/Review.html"
+  ]
+}

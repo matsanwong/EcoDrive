@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta charset="utf-8">
+    <style>
+      body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; margin: 12px; color: #222; }
+      h2 { font-size: 16px; margin: 0 0 8px; }
+      .hint { font-size: 12px; color: #555; margin-bottom: 12px; }
+      .card { border: 1px solid #ddd; border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .label { font-size: 11px; color: #666; }
+      .val { font-size: 13px; word-break: break-word; }
+      a { color: #0b57d0; }
+      button { margin-top: 8px; }
+      .warn { color: #a60; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <h2>覆核檢視</h2>
+    <p class="hint">請在「學生作答與批改」選取一列或多列，再按重新整理。並排顯示：原圖連結、辨識／原始作答、建議判分。</p>
+    <p class="warn">若已啟用外部 AI，圖像曾送校外（Gemini）；請按校規處理。</p>
+    <button onclick="reload()">重新整理選取列</button>
+    <div id="list"></div>
+    <script>
+      function reload() {
+        document.getElementById('list').innerHTML = '載入中…';
+        google.script.run
+          .withSuccessHandler(render)
+          .withFailureHandler(function (e) {
+            document.getElementById('list').innerHTML = '<p class="warn">' + (e.message || e) + '</p>';
+          })
+          .pmGetSelectedReviewRows();
+      }
+      function esc(s) {
+        return String(s == null ? '' : s)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      function render(res) {
+        if (!res || !res.ok) {
+          document.getElementById('list').innerHTML = '<p class="warn">' + esc(res && res.error) + '</p>';
+          return;
+        }
+        if (!res.rows.length) {
+          document.getElementById('list').innerHTML = '<p>沒有可顯示的資料列。</p>';
+          return;
+        }
+        var html = '';
+        res.rows.forEach(function (r) {
+          html += '<div class="card">';
+          html += '<div class="label">記錄鍵</div><div class="val">' + esc(r.recordKey) + '</div>';
+          html += '<div class="row">';
+          html += '<div><div class="label">原圖</div><div class="val">' +
+            (r.imageUrl ? ('<a href="' + esc(r.imageUrl) + '" target="_blank">開啟原圖／來源檔</a>') : '（無連結）') +
+            '<div class="label">' + esc(r.sourceFileName || '') + '</div></div>';
+          html += '<div><div class="label">學生／題號</div><div class="val">' +
+            esc(r.studentCode) + ' · 題 ' + esc(r.questionId) + '</div></div>';
+          html += '</div>';
+          html += '<div class="row">';
+          html += '<div><div class="label">辨識文字／原始輸入</div><div class="val">' +
+            esc(r.recognizedText || '') + '<br><strong>' + esc(r.rawAnswer || '') + '</strong></div></div>';
+          html += '<div><div class="label">建議判分</div><div class="val">' +
+            esc(r.suggestedStatus) + '　分數：' + esc(r.suggestedScore) +
+            '<br>覆核：' + esc(r.reviewStatus) +
+            '<br>OCR需覆核：' + esc(r.ocrNeedsReview) +
+            '<br>' + esc(r.commentDraft || '') + '</div></div>';
+          html += '</div></div>';
+        });
+        document.getElementById('list').innerHTML = html;
+      }
+      reload();
+    </script>
+  </body>
+</html>
