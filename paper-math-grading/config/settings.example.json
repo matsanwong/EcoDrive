@@ -1,0 +1,25 @@
+{
+  "spreadsheetId": "11C8w5Y0eqxcn9YF5y-rnrvuWJNuDdu3BMY7AcRVAevU",
+  "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/11C8w5Y0eqxcn9YF5y-rnrvuWJNuDdu3BMY7AcRVAevU/edit",
+  "driveFolderId": "1E-tzHPHZh3R67Ah3jxbPKJgu5yZrX53S",
+  "inboxFolderId": "1qwPfufctwy9bPXdgMHFJtB31diBwphRK",
+  "outboxFolderId": "1XCeX6WBvIHBkaJDpqlEJtvFsD3f3bnch",
+  "defaultHomeworkId": "HW-P4-FRACTION-001",
+  "modelName": "gemini-2.0-flash",
+  "retentionDays": 180,
+  "allowExternalAi": false,
+  "notes": [
+    "Script Properties（秘密只放這裡）：",
+    "  PAPER_MATH_API_KEY = （你的 Gemini API key；永不寫入本檔或原始碼）",
+    "  PAPER_MATH_ALLOW_EXTERNAL_AI = true   ← 完整版辨識路徑；圖像會送校外（Google Gemini）",
+    "  PAPER_MATH_SPREADSHEET_ID = 11C8w5Y0eqxcn9YF5y-rnrvuWJNuDdu3BMY7AcRVAevU",
+    "  PAPER_MATH_DRIVE_FOLDER_ID = 1E-tzHPHZh3R67Ah3jxbPKJgu5yZrX53S",
+    "  PAPER_MATH_INBOX_FOLDER_ID = 1qwPfufctwy9bPXdgMHFJtB31diBwphRK（待批改）",
+    "  PAPER_MATH_OUTBOX_FOLDER_ID = 1XCeX6WBvIHBkaJDpqlEJtvFsD3f3bnch（已批改）",
+    "  PAPER_MATH_MODEL_NAME = gemini-2.0-flash（可改）",
+    "  PAPER_MATH_DEFAULT_HOMEWORK_ID = HW-P4-FRACTION-001",
+    "本範例 allowExternalAi 預設 false，避免誤送；生產辨識請在 Properties 設 true。",
+    "時間觸發器預設不安裝；教師可在選單自行「安裝每 10 分鐘觸發器」或只用手動一批。",
+    "檔名建議：HW-P4-FRACTION-001__S-A01.jpg"
+  ]
+}
